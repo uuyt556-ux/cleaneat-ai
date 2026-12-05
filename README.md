@@ -56,17 +56,27 @@ python3 tests/ui-test.py     # 모바일 390px + PC 1280px 렌더/동작/스크�
 
 ## 쿠팡 파트너스 설정
 
-`app.js` 상단:
+`app.js` 상단에 실제 파트너스 링크 8종이 연결돼 있습니다 (파트너스 ID `AF1487368`, 채널 `CleanEat`).
+
+| 키 | 상품 | 가격 |
+|---|---|---|
+| 알룰로스 | 마이노멀 저당 알룰로스 500g | 7,900원 |
+| 아몬드브리즈 | 매일 바이오 아몬드브리즈 언스위트 190ml×24 | 15,900원 |
+| 곤약면 | 삼호 곤약면 200g×6 | 7,860원 |
+| 레몬주스 | 유로푸드 유기농 레몬주스 500ml | 6,340원 |
+| 닭가슴살 | 하림 맛닭가슴살 100g×5 | 11,790원 |
+| 곤약밥 | 햇반 현미귀리곤약밥 150g×6 | 11,960원 |
+| 저당드레싱 | 비비드키친 저당 참깨소이 드레싱 200g | 3,190원 |
+| 롤드오트 | 냉장고 쏙 롤드 오트 2.5kg | 10,800원 |
 
 ```js
 var ENABLE_COUPANG_PARTNERS = true;
-var PARTNER_LINKS = {
-  // '닭가슴살': 'https://link.coupang.com/a/xxxxxx',
-};
+var PARTNER_LINKS = { '곤약면': 'https://link.coupang.com/a/jeqjHIPrKm', ... };
+var PRODUCT_MAP = { '삼호 곤약면 저염 라면': '곤약면', '닭가슴살': '닭가슴살', ... };
 ```
 
-- 링크가 없으면 `https://www.coupang.com/np/search?q=<상품명>`으로 연결됩니다.
-- 대표님 파트너스 단축링크가 오면 `PARTNER_LINKS`에 상품명 키로 1:1 매핑하면 됩니다.
+- 매핑에 없는 품목은 `https://www.coupang.com/np/search?q=<품목명>` 검색으로 연결됩니다.
+- 파트너스 콘솔의 채널 `CleanEat`에 `https://uuyt556-ux.github.io/cleaneat-ai` 사이트를 등록하면 이 앱의 실적이 채널로 분리 집계됩니다.
 - Play 스토어 심사용 빌드에서는 `ENABLE_COUPANG_PARTNERS = false`로 두면 모든 제휴 버튼·공정위 문구가 숨겨집니다.
 - 공정위 문구는 버튼이 노출되는 카드와 푸터에 자동 표시됩니다.
 

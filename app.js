@@ -13,8 +13,32 @@
      PARTNER_LINKS 에 대표님 파트너스 단축링크를 이름별로 넣으면
      기본 쿠팡 검색 URL 대신 그 링크가 쓰입니다. */
   var ENABLE_COUPANG_PARTNERS = true;
+  /* 대표님 쿠팡 파트너스(AF1487368 · CleanEat 채널) 실제 단축링크 8종 */
   var PARTNER_LINKS = {
-    /* 예) '닭가슴살': 'https://link.coupang.com/a/xxxxxx', */
+    '알룰로스': 'https://link.coupang.com/a/jeqhboFXps',
+    '아몬드브리즈': 'https://link.coupang.com/a/jeqit4byVM',
+    '곤약면': 'https://link.coupang.com/a/jeqjHIPrKm',
+    '레몬주스': 'https://link.coupang.com/a/jeqkVZ7JwO',
+    '닭가슴살': 'https://link.coupang.com/a/jeql0BfASO',
+    '곤약밥': 'https://link.coupang.com/a/jeqpNZjsCO',
+    '저당드레싱': 'https://link.coupang.com/a/jeqqGXLgmy',
+    '롤드오트': 'https://link.coupang.com/a/jeqrIYmx5w'
+  };
+  /* 화면에 보이는 추천명·장보기 품목 → 파트너스 상품 키 */
+  var PRODUCT_MAP = {
+    '햇반 현미귀리곤약밥 + 채소 반찬': '곤약밥',
+    '하림 맛닭가슴살 + 미역국': '닭가슴살',
+    '삼호 곤약면 저염 라면': '곤약면',
+    '생오렌지 + 유기농 레몬주스 물': '레몬주스',
+    '아몬드브리즈 언스위트': '아몬드브리즈',
+    '하림 맛닭가슴살 도시락': '닭가슴살',
+    '샐러드 + 비비드키친 저당 드레싱': '저당드레싱',
+    '햇반 현미귀리곤약밥 + 두유': '곤약밥',
+    '롤드 오트 오트밀 죽': '롤드오트',
+    '닭가슴살': '닭가슴살',
+    '현미': '곤약밥',
+    '오트밀': '롤드오트',
+    '두유': '아몬드브리즈'
   };
   var COUPANG_SEARCH = 'https://www.coupang.com/np/search?q=';
   var DISCLOSURE = '이 포스팅은 쿠팡 파트너스 활동의 일환으로, 이에 따른 일정액의 수수료를 제공받습니다.';
@@ -605,7 +629,8 @@
 
   function coupangEnabled() { return ENABLE_COUPANG_PARTNERS && state.coupang; }
   function partnerUrl(name) {
-    if (PARTNER_LINKS[name]) return PARTNER_LINKS[name];
+    var key = PRODUCT_MAP[name] || name;
+    if (PARTNER_LINKS[key]) return PARTNER_LINKS[key];
     return COUPANG_SEARCH + encodeURIComponent(name);
   }
   function buyBtn(name) {
