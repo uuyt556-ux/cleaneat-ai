@@ -6,7 +6,7 @@
   'use strict';
 
   var ENG = window.FSEngine;
-  var APP = { name: '클린잇', en: 'CleanEat', version: '1.1.0', contact: 'uuyt556@gmail.com' };
+  var APP = { name: '클린잇', en: 'CleanEat', version: '1.1.1', contact: 'uuyt556@gmail.com' };
 
   /* ── 제휴(쿠팡 파트너스) 설정 ─────────────────────────────
      스토어 심사용 빌드에서는 ENABLE_COUPANG_PARTNERS 를 false 로.
@@ -109,14 +109,14 @@
     var ms = new Date(iso).getTime() - Date.now();
     return Math.max(0, Math.ceil(ms / 86400000));
   }
-  function toast(msg, bad) {
+  function toast(msg, bad, ms) {
     var t = $('#toast');
     if (!t) return;
     t.textContent = msg;
     t.classList.toggle('bad', !!bad);
     t.classList.add('show');
     clearTimeout(toast._t);
-    toast._t = setTimeout(function () { t.classList.remove('show'); }, 2600);
+    toast._t = setTimeout(function () { t.classList.remove('show'); }, ms || (bad ? 4600 : 2600));
   }
 
   /* ── 상태 ── */
@@ -184,6 +184,7 @@
       set(KEYS.used, used.slice(-80));
     }
     syncPassUI();
+    if (state.result) renderAlternatives(state.result);
     return pass;
   }
 
@@ -315,9 +316,164 @@
     $('#fileCamera').value = '';
   }
 
-  /* ── Gemini ── */
-  var GEMINI_MODEL = 'gemini-2.5-flash';
-  var GEMINI_URL = 'https://generativelanguage.googleapis.com/v1beta/models/' + GEMINI_MODEL + ':generateContent';
+  /* ── Gemini ────────────────────────────────────────────────
+     Google은 모델을 자주 갈아치운다(gemini-2.5-flash 종료 등).
+     그래서 모델명을 하나로 박아 두지 않고,
+       1) 키로 실제 사용 가능한 모델 목록을 먼저 받아
+       2) 최신 Flash 계열부터 점수순으로 정렬하고
+       3) 첫 모델이 "no longer available / not found"로 거절하면
+          곧바로 다음 모델로 자동 폴백한다. */
+  var GEMINI_BASE = 'https://generativelanguage.googleapis.com/v1beta';
+  var MODEL_CACHE_KEY = 'cleaneat.modelCache';
+  var MODEL_GOOD_KEY = 'cleaneat.modelGood';
+  var MODEL_CACHE_TTL = 6 * 60 * 60 * 1000;
+  var MODEL_MAX_TRY = 6;
+  /* 목록 조회 자체가 실패해도 쓸 수 있는 정적 후보(2026-12 기준 최신 권장 모델부터) */
+  var MODEL_FALLBACK = [
+    'gemini-3.8-flash',
+    'gemini-3.5-flash-lite',
+    'gemini-3.6-flash',
+    'gemini-3.5-flash',
+    'gemini-3-flash',
+    'gemini-2.5-flash-lite',
+    'gemini-2.0-flash',
+    'gemini-flash-latest'
+  ];
+  /* 사진·텍스트 생성에 쓸 수 없는 모델은 후보에서 제외 */
+  var MODEL_SKIP = /(tts|image|imagen|embedding|embed|vision|learnlm|aqa|veo|native-audio|audio)/i;
+
+  function sessionGet(k) {
+    try { var raw = sessionStorage.getItem(k); return raw ? JSON.parse(raw) : null; }
+    catch (e) { return null; }
+  }
+  function sessionSet(k, v) { try { sessionStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+  function modelFingerprint(key) { return String(key || '').slice(-6); }
+
+  function rankModelName(name) {
+    var id = String(name || '').replace(/^models\//, '');
+    var score = 0;
+    var m = id.match(/^gemini-(\d+)(?:\.(\d+))?/);
+    if (m) score += Number(m[1]) * 100 + Number(m[2] || 0) * 10;
+    else if (/^gemini/.test(id)) score += 60;
+    if (/flash-lite/.test(id)) score += 9;
+    else if (/flash/.test(id)) score += 12;
+    else if (/pro/.test(id)) score += 5;
+    if (/latest/.test(id)) score += 3;
+    if (/preview|experimental|exp-|thinking/.test(id)) score -= 15;
+    return score;
+  }
+
+  function pickModels(list) {
+    var seen = {}, out = [];
+    (list || []).forEach(function (m) {
+      var id = String((m && m.name) || '').replace(/^models\//, '');
+      if (!id || seen[id] || MODEL_SKIP.test(id)) return;
+      var methods = (m && m.supportedGenerationMethods) || [];
+      if (methods.indexOf('generateContent') === -1) return;
+      seen[id] = true;
+      out.push({ id: id, score: rankModelName(id) });
+    });
+    out.sort(function (a, b) { return b.score - a.score; });
+    return out.map(function (x) { return x.id; });
+  }
+
+  /* 세션 캐시(6시간). 키가 바뀌면 다시 받는다. */
+  async function discoverModels(apiKey, force) {
+    var fp = modelFingerprint(apiKey);
+    var cached = sessionGet(MODEL_CACHE_KEY);
+    if (!force && cached && cached.fp === fp && cached.list && cached.list.length && (Date.now() - (cached.t || 0)) < MODEL_CACHE_TTL) {
+      return cached.list;
+    }
+    var found = [];
+    try {
+      var token = '';
+      for (var page = 0; page < 3; page++) {
+        var url = GEMINI_BASE + '/models?pageSize=1000&key=' + encodeURIComponent(apiKey) +
+          (token ? '&pageToken=' + encodeURIComponent(token) : '');
+        var res = await fetch(url, { method: 'GET' });
+        if (!res.ok) break;
+        var json = await res.json();
+        found = found.concat(pickModels(json.models));
+        token = json.nextPageToken || '';
+        if (!token) break;
+      }
+    } catch (e) { /* 목록 조회 실패 → 정적 후보로 진행 */ }
+    if (found.length) sessionSet(MODEL_CACHE_KEY, { t: Date.now(), fp: fp, list: found });
+    return found;
+  }
+
+  /* 이번에 성공한 모델 → 이번에 발견한 모델 → 정적 후보 순으로 시도 목록 구성 */
+  async function modelCandidates(apiKey) {
+    var fp = modelFingerprint(apiKey);
+    var discovered = await discoverModels(apiKey, false);
+    var good = sessionGet(MODEL_GOOD_KEY);
+    var goodId = good && good.fp === fp ? good.id : '';
+    var out = [], seen = {};
+    [goodId].concat(discovered, MODEL_FALLBACK).forEach(function (id) {
+      id = String(id || '').replace(/^models\//, '');
+      if (!id || seen[id]) return;
+      seen[id] = true;
+      out.push(id);
+    });
+    return out.slice(0, MODEL_MAX_TRY);
+  }
+
+  function activeModel() {
+    if (state.model) return state.model;
+    var good = sessionGet(MODEL_GOOD_KEY);
+    return (good && good.id) || MODEL_FALLBACK[0];
+  }
+
+  function geminiErrorText(text) {
+    try { var j = JSON.parse(text); return (j.error && j.error.message) || ''; } catch (e) { return ''; }
+  }
+
+  /* 모델 자체가 이 키에서 안 되는 오류인지 (다음 모델로 넘어갈 신호) */
+  function isModelUnavailable(status, msg) {
+    if (status === 404) return true;
+    if (status !== 400) return false;
+    return /no longer available|not found|not supported|does not exist|unsupported model|is not available|is not supported/i.test(msg || '');
+  }
+
+  async function tryModels(apiKey, body, models) {
+    var lastMsg = '';
+    for (var i = 0; i < models.length; i++) {
+      var model = models[i];
+      var res, text;
+      try {
+        res = await fetch(GEMINI_BASE + '/models/' + encodeURIComponent(model) + ':generateContent?key=' + encodeURIComponent(apiKey), {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
+        });
+      } catch (e) {
+        throw new Error('인터넷 연결을 확인해 주세요. Gemini에 연결하지 못했어요.');
+      }
+      text = await res.text();
+      if (res.ok) {
+        state.model = model;
+        sessionSet(MODEL_GOOD_KEY, { fp: modelFingerprint(apiKey), id: model, t: Date.now() });
+        return { model: model, text: text };
+      }
+      var msg = geminiErrorText(text);
+      if (isModelUnavailable(res.status, msg) && i < models.length - 1) { lastMsg = msg; continue; }
+      if (isModelUnavailable(res.status, msg)) return { modelUnavailable: true, msg: msg, tried: models.slice(0, i + 1) };
+      throw new Error(apiError(res, text));
+    }
+    return { modelUnavailable: true, msg: lastMsg, tried: models };
+  }
+
+  async function callGemini(apiKey, body) {
+    var first = await modelCandidates(apiKey);
+    var r = await tryModels(apiKey, body, first);
+    if (r.model) return r;
+    /* 후보가 전부 막혔다면 목록을 강제로 새로 받아 새 모델까지 한 번 더 시도 */
+    await discoverModels(apiKey, true);
+    var fresh = (await modelCandidates(apiKey)).filter(function (id) { return first.indexOf(id) === -1; });
+    if (fresh.length) {
+      var r2 = await tryModels(apiKey, body, fresh);
+      if (r2.model) return r2;
+    }
+    throw new Error('지금 이 API 키로 쓸 수 있는 Gemini 모델을 찾지 못했어요. Google AI Studio에서 새 키를 만들어 등록해 주세요.');
+  }
 
   var SCAN_PROMPT = [
     '너는 한국 식품의 원재료명·영양성분표를 읽는 영양 분석 도우미다.',
@@ -374,13 +530,13 @@
   };
 
   function apiError(res, body) {
-    var msg = '';
-    try { var j = JSON.parse(body); msg = (j.error && j.error.message) || ''; } catch (e) {}
+    var msg = geminiErrorText(body);
     if (res.status === 400 && /API key not valid/i.test(msg)) return 'API 키가 올바르지 않아요. 키를 다시 확인해 주세요.';
     if (res.status === 403) return 'API 키 권한이 없어요. Google AI Studio에서 키를 다시 확인해 주세요.';
+    if (res.status === 404 || isModelUnavailable(res.status, msg)) return '지금은 이 API 키로 쓸 수 없는 AI 모델이에요. 잠시 후 다시 시도해 주세요.';
     if (res.status === 429) return '요청이 너무 많아요. 잠시 후 다시 시도해 주세요.';
     if (res.status >= 500) return 'Gemini 서버가 잠시 응답하지 않아요. 다시 시도해 주세요.';
-    return 'AI 분석에 실패했어요' + (msg ? ' (' + msg.slice(0, 80) + ')' : '');
+    return 'AI 분석에 실패했어요' + (msg ? ' (' + msg.slice(0, 140) + ')' : '') + '. 잠시 후 다시 시도해 주세요.';
   }
 
   function shrinkImage(file) {
@@ -415,11 +571,8 @@
       contents: [{ role: 'user', parts: [{ text: SCAN_PROMPT }, { inline_data: { mime_type: mime, data: base64 } }] }],
       generationConfig: { temperature: 0.15, responseMimeType: 'application/json', responseSchema: SCAN_SCHEMA }
     };
-    var res = await fetch(GEMINI_URL + '?key=' + encodeURIComponent(state.apiKey), {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
-    });
-    var text = await res.text();
-    if (!res.ok) throw new Error(apiError(res, text));
+    var r = await callGemini(state.apiKey, body);
+    var text = r.text;
     var json;
     try { json = JSON.parse(text); } catch (e) { throw new Error('AI 응답을 읽지 못했어요. 다시 시도해 주세요.'); }
     var cand = json.candidates && json.candidates[0];
@@ -639,10 +792,39 @@
   }
 
   function renderAlternatives(r) {
-    $('#altList').innerHTML = r.alternatives.length ? r.alternatives.map(function (a) {
-      return '<div class="alt"><span class="alt-em">' + esc(a.emoji) + '</span><div><b>' + esc(a.name) + '</b><p>' + esc(a.why) + '</p>' + buyBtn(a.name) + '</div></div>';
-    }).join('') : '<p class="fine">대체 식품 추천이 없어요.</p>';
-    $('#altDisclosure').classList.toggle('hidden', !coupangEnabled());
+    var prem = isPremium();
+    var list = r.alternatives || [];
+    var html = '';
+    if (!list.length) {
+      html = '<p class="fine">대체 식품 추천이 없어요.</p>';
+    } else {
+      /* 무료 회원도 첫 번째 추천은 잠금 없이 열어 둔다(쿠팡 파트너스 버튼 · 고지 노출). */
+      html = altCard(list[0], false);
+      if (!prem && list.length > 1) {
+        html += '<div class="alt-lock"><b>🔒 2·3순위 추천 ' + (list.length - 1) + '개는 패스로 열려요</b>' +
+          '<p>칼로리·나트륨 비교와 구매 링크까지 한 번에 볼 수 있어요. 첫 번째 추천은 무료예요.</p>' +
+          '<button class="btn tiny" type="button" data-unlock-alt>패스로 열기</button>' +
+          '</div>';
+        html += '<div class="alt-locked-list">' +
+          list.slice(1).map(function (a) { return altCard(a, true); }).join('') + '</div>';
+      } else {
+        list.slice(1).forEach(function (a) { html += altCard(a, false); });
+      }
+    }
+    $('#altList').innerHTML = html;
+    $$('[data-unlock-alt]').forEach(function (b) {
+      b.addEventListener('click', function () { openPaywall('detail'); });
+    });
+    $('#altDisclosure').classList.toggle('hidden', !coupangEnabled() || !list.length);
+    var sub = $('#altSub');
+    if (sub) sub.textContent = prem ? '같은 상황에서 바꿔 볼 수 있는 선택' : '첫 번째 추천은 무료로 열려 있어요';
+  }
+
+  function altCard(a, locked) {
+    return '<div class="alt' + (locked ? ' alt-locked' : '') + '"' + (locked ? ' aria-hidden="true"' : '') + '>' +
+      '<span class="alt-em">' + esc(a.emoji) + '</span>' +
+      '<div><b>' + esc(a.name) + '</b><p>' + esc(a.why) + '</p>' +
+      (locked ? '' : buyBtn(a.name)) + '</div></div>';
   }
 
   function renderPositives(r) {
@@ -734,7 +916,7 @@
     if ((el = $('#dataQuota'))) el.textContent = isPremium() ? '무제한' : q.used + ' / ' + FREE_SCAN_PER_DAY;
     if ((el = $('#dataKey'))) el.textContent = state.apiKey ? '등록됨' : '없음';
     if ((el = $('#dataPlan'))) el.textContent = state.plan ? (state.plan.target + 'kcal') : '없음';
-    if ((el = $('#settingsKeyState'))) el.textContent = state.apiKey ? '등록됨 · ' + GEMINI_MODEL : '연결 안 됨 · 샘플 모드';
+    if ((el = $('#settingsKeyState'))) el.textContent = state.apiKey ? '등록됨 · ' + activeModel() : '연결 안 됨 · 샘플 모드';
     if ((el = $('#appVersion'))) el.textContent = APP.version;
   }
 
@@ -752,8 +934,8 @@
       title.textContent = '보관함 열기';
       lead.textContent = '지금까지 기록한 스캔을 모두 볼 수 있어요.';
     } else {
-      title.textContent = '성분 상세 · 대체 추천 열기';
-      lead.textContent = '한 번 열면 자동갱신 없이 계속 써요.';
+      title.textContent = '성분 상세 · 맞춤 경고 열기';
+      lead.textContent = '첨가물 맞춤 경고와 대체 식품 2·3순위까지 열려요. 한 번 열면 자동갱신 없이 계속 써요.';
     }
     renderPlans();
     $('#payModal').hidden = false;
@@ -1169,12 +1351,8 @@
         },
         required: ['days']
       };
-      var res = await fetch(GEMINI_URL + '?key=' + encodeURIComponent(state.apiKey), {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: prompt }] }], generationConfig: { temperature: 0.6, responseMimeType: 'application/json', responseSchema: schema } })
-      });
-      var text = await res.text();
-      if (!res.ok) throw new Error(apiError(res, text));
+      var call = await callGemini(state.apiKey, { contents: [{ role: 'user', parts: [{ text: prompt }] }], generationConfig: { temperature: 0.6, responseMimeType: 'application/json', responseSchema: schema } });
+      var text = call.text;
       var json = JSON.parse(text);
       var out = (json.candidates && json.candidates[0] && json.candidates[0].content && json.candidates[0].content.parts || []).map(function (p) { return p.text || ''; }).join('');
       var data = JSON.parse(out);
@@ -1303,8 +1481,11 @@
       if (!v) { st.textContent = '먼저 키를 입력해 주세요.'; st.classList.add('err'); return; }
       st.textContent = '연결을 확인하는 중…';
       try {
-        var res = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + GEMINI_MODEL + '?key=' + encodeURIComponent(v));
-        if (res.ok) { st.textContent = '연결 성공! ' + GEMINI_MODEL + ' 사용 가능'; st.classList.add('ok'); }
+        await discoverModels(v, true);
+        var models = await modelCandidates(v);
+        var model = models[0];
+        var res = await fetch(GEMINI_BASE + '/models/' + encodeURIComponent(model) + '?key=' + encodeURIComponent(v));
+        if (res.ok) { st.textContent = '연결 성공! ' + model + ' 사용 가능 (사진 분석 준비 완료)'; st.classList.add('ok'); }
         else { var tx = await res.text(); st.textContent = apiError(res, tx); st.classList.add('err'); }
       } catch (e) {
         st.textContent = '네트워크에 연결할 수 없어요.'; st.classList.add('err');
@@ -1411,7 +1592,7 @@
     syncPassUI();
 
     $('#engineNote').textContent = state.apiKey
-      ? 'Gemini ' + GEMINI_MODEL + ' 연결됨 · 사진을 실제로 분석해요.'
+      ? 'Gemini ' + activeModel() + ' 연결됨 · 사진을 실제로 분석해요.'
       : 'Gemini API 키가 없어도 아래 샘플 4종으로 바로 체험할 수 있어요.';
 
     if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
@@ -1426,6 +1607,7 @@
     state: state, engine: ENG, setView: setView, startSample: startSample,
     openPaywall: openPaywall, parseVoucher: parseVoucher, activatePass: activatePass,
     runPlan: runPlan, getWeek: function () { return state.week; },
+    modelCandidates: modelCandidates, activeModel: activeModel,
     config: { ENABLE_COUPANG_PARTNERS: ENABLE_COUPANG_PARTNERS, PARTNER_LINKS: PARTNER_LINKS },
     version: APP.version
   };

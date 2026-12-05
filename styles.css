@@ -564,6 +564,20 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--brand);b
 .alt-em{width:38px;height:38px;border-radius:12px;display:grid;place-items:center;font-size:19px;background:#fff;border:1px solid #e1efe7;box-shadow:0 6px 12px rgba(10,80,50,.06)}
 .alt b{display:block;font-size:12.5px;color:var(--ink);line-height:1.4}
 .alt p{margin:2px 0 0;font-size:11.2px;color:#5a7767;line-height:1.6}
+/* 무료 회원: 첫 번째 추천만 열고 나머지는 잠금 */
+.alt.alt-locked{filter:blur(4px) saturate(.85);opacity:.62;pointer-events:none;user-select:none}
+.alt-locked-list{
+  display:grid;gap:9px;max-height:120px;overflow:hidden;margin-top:9px;
+  -webkit-mask-image:linear-gradient(180deg,#000 55%,rgba(0,0,0,0) 100%);
+  mask-image:linear-gradient(180deg,#000 55%,rgba(0,0,0,0) 100%);
+}
+.alt-lock{
+  display:block;margin-top:9px;padding:13px 14px 12px;
+  border-radius:14px;background:linear-gradient(160deg,#fffdf4,#fff8e3);border:1px dashed #eed9a8;
+}
+.alt-lock b{display:block;font-size:12.5px;color:#7a5a10;line-height:1.4}
+.alt-lock p{margin:3px 0 9px;font-size:11px;color:#8a7442;line-height:1.55}
+.alt-lock .btn{width:auto}
 
 /* result grid */
 .result-grid{display:grid;grid-template-columns:1fr;gap:11px;margin-top:11px}
