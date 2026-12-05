@@ -1,9 +1,10 @@
 /* 클린잇 CleanEat — Service Worker
+   v1.1.4: 후보 모델을 세대·계열로 섞어 고른다(무료 한도 넉넉한 2.5-flash-lite·2.0-flash 포함).
    v1.1.3: HTML·JS·CSS 는 항상 네트워크 우선(실패·타임아웃 시 캐시)으로 받아온다.
    → 예전 캐시 우선 방식에서는 앱을 새로 올려도 폰 브라우저가 옛 app.js 를
      계속 쓰면서 수정이 반영되지 않았다(대표님 제보 2026-12-05).
    Gemini API 등 외부 요청은 건드리지 않습니다. */
-var CACHE = 'cleaneat-v1.1.3';
+var CACHE = 'cleaneat-v1.1.4';
 var NET_TIMEOUT = 6000;   /* 네트워크가 멈춰 있을 때 캐시로 넘어가는 상한 */
 var SHELL = [
   './',
@@ -48,7 +49,7 @@ function fetchNet(req, ms) {
   });
 }
 
-/* 캐시 조회: 쿼리스트링(?v=1.1.3)이 달라도 같은 경로면 찾는다. */
+/* 캐시 조회: 쿼리스트링(?v=1.1.4)이 달라도 같은 경로면 찾는다. */
 function matchCache(req) {
   return caches.match(req).then(function (hit) {
     if (hit) return hit;

@@ -6,7 +6,7 @@
   'use strict';
 
   var ENG = window.FSEngine;
-  var APP = { name: '클린잇', en: 'CleanEat', version: '1.1.3', contact: 'uuyt556@gmail.com' };
+  var APP = { name: '클린잇', en: 'CleanEat', version: '1.1.4', contact: 'uuyt556@gmail.com' };
 
   /* ── 제휴(쿠팡 파트너스) 설정 ─────────────────────────────
      스토어 심사용 빌드에서는 ENABLE_COUPANG_PARTNERS 를 false 로.
@@ -446,19 +446,86 @@
     return found;
   }
 
-  /* 이번에 성공한 모델 → 이번에 발견한 모델 → 정적 후보 순으로 시도 목록 구성 */
-  async function modelCandidates(apiKey) {
+  /* ── 후보 조합 ────────────────────────────────────────────
+     무료 등급 키는 모델마다 한도가 따로 잡혀 있고, 3.x 계열은 무료 한도가
+     0이거나 매우 낮아 429(RESOURCE_EXHAUSTED)가 잦다. 그런데 예전에는 최신순
+     점수로만 4개를 잘라 후보가 3.x flash·lite·pro로만 채워졌고, 무료 한도가
+     넉넉한 2.5-flash-lite·2.0-flash·gemini-flash-latest는 시도조차 못 했다
+     (대표님 제보 2026-12-05: v1.1.3에서도 4개 모두 429).
+     → 이제는 세대·계열을 섞어 서로 다른 4개를 고른다. */
+  function modelId(x) { return String(x || '').replace(/^models\//, ''); }
+  function isPreviewModel(id) { return /preview|experimental|exp-|thinking/i.test(String(id || '')); }
+  function modelGen(id) {
+    var m = String(id || '').match(/^gemini-(\d+)(?:\.(\d+))?/);
+    return m ? Number(m[1]) * 100 + Number(m[2] || 0) : 0;
+  }
+  function modelKind(id) {
+    var s = String(id || '');
+    if (/flash-lite/.test(s)) return 'lite';
+    if (/pro/.test(s)) return 'pro';
+    if (/flash/.test(s)) return 'flash';
+    return 'other';
+  }
+  /* 무료 등급 한도가 넉넉한 세대(2.x 이하)인지 — 3.x는 무료 키에서 429가 잦다 */
+  function isFreeGenerous(id) { var g = modelGen(id); return g > 0 && g < 300; }
+
+  /* 풀에서 조건에 맞는 모델 하나. preferFree면 무료 한도가 넉넉한 세대를 먼저,
+     같은 조건이면 세대가 높은 것 → 미리보기 아닌 것 순으로 고른다. */
+  function newestFirst(a, b) {
+    var ga = modelGen(a), gb = modelGen(b);
+    if (ga !== gb) return gb - ga;
+    return (isPreviewModel(a) ? 1 : 0) - (isPreviewModel(b) ? 1 : 0);
+  }
+  function pickModel(pool, match, preferFree) {
+    var list = pool.filter(match);
+    if (preferFree) {
+      var free = list.filter(isFreeGenerous).sort(newestFirst);
+      if (free.length) return free[0];
+    }
+    return list.sort(newestFirst)[0] || '';
+  }
+
+  /* 1) 이번에 성공한 모델 → 2) 최신 flash → 3) flash-lite(무료 한도 넉넉한 것 우선)
+     → 4) 2.0-flash·flash-latest 같은 안정 구세대/별칭 순으로 서로 다른 4개를 채운다.
+     skipIds에 든 모델은 빼고 고른다(전부 실패했을 때 다음 후보를 받기 위해). */
+  async function modelCandidates(apiKey, skipIds) {
     var fp = modelFingerprint(apiKey);
     var discovered = await discoverModels(apiKey, false);
     var good = sessionGet(MODEL_GOOD_KEY);
     var goodId = good && good.fp === fp ? good.id : '';
-    var out = [], seen = {};
-    [goodId].concat(discovered, MODEL_FALLBACK).forEach(function (id) {
-      id = String(id || '').replace(/^models\//, '');
-      if (!id || seen[id]) return;
+
+    /* 후보 풀: 그 키에서 발견된 모델(점수순) + 정적 후보(중복 제거) */
+    var pool = [], seen = {};
+    (discovered || []).concat(MODEL_FALLBACK).forEach(function (raw) {
+      var id = modelId(raw);
+      if (!id || seen[id] || MODEL_SKIP.test(id)) return;
       seen[id] = true;
-      out.push(id);
+      pool.push(id);
     });
+    var skip = {};
+    (skipIds || []).forEach(function (id) { skip[modelId(id)] = true; });
+
+    var out = [], used = {};
+    function add(id) {
+      id = modelId(id);
+      if (!id || used[id] || skip[id] || MODEL_SKIP.test(id)) return false;
+      used[id] = true; out.push(id); return true;
+    }
+
+    /* 1) 이 세션에서 실제로 성공했던 모델 — 같은 키면 가장 믿을 만하다 */
+    add(goodId);
+    /* 2) 최신 flash (pro는 무료 한도가 0이거나 느려서 제외) */
+    add(pickModel(pool, function (id) { return modelKind(id) === 'flash'; }, false));
+    /* 3) flash-lite — 2.5-flash-lite처럼 무료 한도가 넉넉한 경량 모델 먼저 */
+    add(pickModel(pool, function (id) { return modelKind(id) === 'lite'; }, true));
+    /* 4) 안정 구세대·별칭 — gemini-2.0-flash → gemini-flash-latest */
+    add(pickModel(pool, function (id) { return id === 'gemini-2.0-flash'; }, false));
+    add(pickModel(pool, function (id) { return id === 'gemini-flash-latest'; }, false));
+
+    /* 위 모델이 목록에 없어 4개가 안 차면 남은 후보(비 pro)로 채운다 */
+    for (var i = 0; i < pool.length && out.length < MODEL_MAX_TRY; i++) {
+      if (modelKind(pool[i]) !== 'pro') add(pool[i]);
+    }
     return out.slice(0, MODEL_MAX_TRY);
   }
 
@@ -535,7 +602,7 @@
        429·503·무응답은 목록을 새로 받아도 달라지지 않으므로 건너뛴다. */
     if (r.kind !== 'busy' && r.kind !== 'timeout') {
       await discoverModels(apiKey, true);
-      var fresh = (await modelCandidates(apiKey)).filter(function (id) { return first.indexOf(id) === -1; });
+      var fresh = (await modelCandidates(apiKey, first)).filter(function (id) { return first.indexOf(id) === -1; });
       if (fresh.length) {
         var r2 = await tryModels(apiKey, body, fresh, function (i, total, m) {
           if (onStep) onStep(i, total, m, 'retry');
