@@ -6,7 +6,7 @@
   'use strict';
 
   var ENG = window.FSEngine;
-  var APP = { name: '클린잇', en: 'CleanEat', version: '1.1.2', contact: 'uuyt556@gmail.com' };
+  var APP = { name: '클린잇', en: 'CleanEat', version: '1.1.3', contact: 'uuyt556@gmail.com' };
 
   /* ── 제휴(쿠팡 파트너스) 설정 ─────────────────────────────
      스토어 심사용 빌드에서는 ENABLE_COUPANG_PARTNERS 를 false 로.
@@ -327,7 +327,49 @@
   var MODEL_CACHE_KEY = 'cleaneat.modelCache';
   var MODEL_GOOD_KEY = 'cleaneat.modelGood';
   var MODEL_CACHE_TTL = 6 * 60 * 60 * 1000;
-  var MODEL_MAX_TRY = 6;
+  /* 한 모델이라도 4개까지만 시도한다. 후보를 6~8개 순차 호출하면
+     느린 네트워크에서 몇 분씩 '분석 중'에 갇히기 때문(대표님 제보 2026-12-05). */
+  var MODEL_MAX_TRY = 4;
+  /* 모든 fetch에 상한을 둔다. 응답이 없는 요청 하나 때문에
+     화면이 영원히 '분석 중'에 멈추지 않게 하는 최소 장치. */
+  var TIMEOUTS = {
+    request: 15000,   /* Gemini 생성 요청 1건 */
+    discover: 8000,   /* 모델 목록 1페이지 */
+    shrink: 5000,     /* 이미지 읽기(blob URL / FileReader) 1단계 */
+    total: 70000      /* 분석 1회 전체 상한 */
+  };
+
+  function timeoutError(msg) {
+    var e = new Error(msg || '요청 시간이 초과됐어요');
+    e.timeout = true;
+    return e;
+  }
+
+  /* AbortController로 ms초 뒤 요청을 끊는다. fetch가 영영 안 끝나도
+     이 타이머는 반드시 reject 하므로 호출부가 다음 단계로 넘어간다. */
+  function fetchTimeout(url, opts, ms) {
+    var o = {}, k;
+    for (k in (opts || {})) { if (Object.prototype.hasOwnProperty.call(opts, k)) o[k] = opts[k]; }
+    if (typeof AbortController === 'undefined') return fetch(url, o);
+    var ctrl = new AbortController();
+    o.signal = ctrl.signal;
+    return new Promise(function (resolve, reject) {
+      var done = false;
+      var timer = setTimeout(function () {
+        if (done) return;
+        done = true;
+        try { ctrl.abort(); } catch (e) {}
+        reject(timeoutError('Gemini 응답이 ' + Math.round(ms / 1000) + '초 안에 오지 않았어요'));
+      }, ms);
+      fetch(url, o).then(function (res) {
+        if (done) return;
+        done = true; clearTimeout(timer); resolve(res);
+      }, function (err) {
+        if (done) return;
+        done = true; clearTimeout(timer); reject(err);
+      });
+    });
+  }
   /* 목록 조회 자체가 실패해도 쓸 수 있는 정적 후보(2026-12 기준 최신 권장 모델부터) */
   var MODEL_FALLBACK = [
     'gemini-3.8-flash',
@@ -385,17 +427,19 @@
       return cached.list;
     }
     var found = [];
+    var started = Date.now();
     try {
       var token = '';
       for (var page = 0; page < 3; page++) {
         var url = GEMINI_BASE + '/models?pageSize=1000&key=' + encodeURIComponent(apiKey) +
           (token ? '&pageToken=' + encodeURIComponent(token) : '');
-        var res = await fetch(url, { method: 'GET' });
+        /* 목록 조회가 멈춰도 분석 자체를 막지 않는다(타임아웃 → 정적 후보로 진행) */
+        var res = await fetchTimeout(url, { method: 'GET' }, TIMEOUTS.discover);
         if (!res.ok) break;
         var json = await res.json();
         found = found.concat(pickModels(json.models));
         token = json.nextPageToken || '';
-        if (!token) break;
+        if (!token || Date.now() - started > TIMEOUTS.discover) break;
       }
     } catch (e) { /* 목록 조회 실패 → 정적 후보로 진행 */ }
     if (found.length) sessionSet(MODEL_CACHE_KEY, { t: Date.now(), fp: fp, list: found });
@@ -445,16 +489,28 @@
     return /RESOURCE_EXHAUSTED|rate.?limit|quota|too many requests|overloaded|temporarily unavailable|service unavailable/i.test(msg || '');
   }
 
-  async function tryModels(apiKey, body, models) {
+  /* onStep(i, total, model, phase) — 화면에 (1/4) 진행 상황을 그리는 콜백 */
+  async function tryModels(apiKey, body, models, onStep) {
     var last = { kind: 'unavailable', status: 0, msg: '' };
+    var started = Date.now();
     for (var i = 0; i < models.length; i++) {
+      if (Date.now() - started > TIMEOUTS.total) {
+        last = { kind: 'timeout', status: 0, msg: '', model: models[i] };
+        break;
+      }
       var model = models[i];
+      if (onStep) onStep(i, models.length, model, 'try');
       var res, text;
       try {
-        res = await fetch(GEMINI_BASE + '/models/' + encodeURIComponent(model) + ':generateContent?key=' + encodeURIComponent(apiKey), {
+        res = await fetchTimeout(GEMINI_BASE + '/models/' + encodeURIComponent(model) + ':generateContent?key=' + encodeURIComponent(apiKey), {
           method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
-        });
+        }, TIMEOUTS.request);
       } catch (e) {
+        if (e && e.timeout) {
+          /* 응답 없이 멈춘 모델은 붙잡지 않고 바로 다음 후보로 */
+          last = { kind: 'timeout', status: 0, msg: '', model: model };
+          continue;
+        }
         throw new Error('인터넷 연결을 확인해 주세요. Gemini에 연결하지 못했어요.');
       }
       text = await res.text();
@@ -471,25 +527,30 @@
     return { failed: true, kind: last.kind, status: last.status, msg: last.msg, tried: models };
   }
 
-  async function callGemini(apiKey, body) {
+  async function callGemini(apiKey, body, onStep) {
     var first = await modelCandidates(apiKey);
-    var r = await tryModels(apiKey, body, first);
+    var r = await tryModels(apiKey, body, first, onStep);
     if (r.model) return r;
     /* 후보가 전부 막혔다면 목록을 강제로 새로 받아 새 모델까지 한 번 더 시도.
-       429·503은 이 프로젝트의 분당·일일 한도라 목록을 새로 받아도 달라지지 않으므로 건너뛴다. */
-    if (r.kind !== 'busy') {
+       429·503·무응답은 목록을 새로 받아도 달라지지 않으므로 건너뛴다. */
+    if (r.kind !== 'busy' && r.kind !== 'timeout') {
       await discoverModels(apiKey, true);
       var fresh = (await modelCandidates(apiKey)).filter(function (id) { return first.indexOf(id) === -1; });
       if (fresh.length) {
-        var r2 = await tryModels(apiKey, body, fresh);
+        var r2 = await tryModels(apiKey, body, fresh, function (i, total, m) {
+          if (onStep) onStep(i, total, m, 'retry');
+        });
         if (r2.model) return r2;
-        if (r2.kind === 'busy') r = r2;
+        if (r2.kind === 'busy' || r2.kind === 'timeout') r = r2;
       }
     }
     if (r.kind === 'busy') {
       throw new Error(r.status === 503
         ? 'Gemini 서버가 잠시 붐비고 있어요. 1분쯤 뒤에 다시 시도해 주세요.'
         : '지금 Gemini 무료 요청 한도(분당·하루)에 걸렸어요. 1~2분 뒤 다시 시도해 주세요. 계속 그렇다면 Google AI Studio에서 이 키의 무료 한도를 확인해 주세요.');
+    }
+    if (r.kind === 'timeout') {
+      throw new Error('Gemini가 응답하지 않아 분석을 멈췄어요. 인터넷 연결을 확인하고 1분 뒤 다시 시도해 주세요.');
     }
     throw new Error('지금 이 API 키로 쓸 수 있는 Gemini 모델을 찾지 못했어요. Google AI Studio에서 새 키를 만들어 등록해 주세요.');
   }
@@ -566,32 +627,90 @@
   var SHRINK_MAX = 1280;
   var SHRINK_QUALITY = 0.82;
 
-  function shrinkImage(file) {
+  /* ms 안에 이미지가 로드되지 않으면 reject. blob URL이 멈춰도 다음 단계로 간다. */
+  function loadImageBounded(src, ms) {
     return new Promise(function (resolve, reject) {
-      var url = URL.createObjectURL(file);
       var img = new Image();
+      var done = false;
+      var timer = setTimeout(function () {
+        if (done) return;
+        done = true;
+        img.onload = img.onerror = null;
+        try { img.src = ''; } catch (e) {}
+        reject(timeoutError('이미지를 읽는 데 ' + Math.round(ms / 1000) + '초 넘게 걸렸어요'));
+      }, ms);
       img.onload = function () {
-        try {
-          var max = SHRINK_MAX;
-          var ratio = Math.min(1, max / Math.max(img.width, img.height));
-          var w = Math.max(1, Math.round(img.width * ratio));
-          var h = Math.max(1, Math.round(img.height * ratio));
-          var c = document.createElement('canvas');
-          c.width = w; c.height = h;
-          var ctx = c.getContext('2d');
-          /* PNG 투명 배경을 검게 만들지 않도록 흰색으로 깔아 준다 */
-          ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, w, h);
-          ctx.drawImage(img, 0, 0, w, h);
-          URL.revokeObjectURL(url);
-          resolve(c.toDataURL('image/jpeg', SHRINK_QUALITY));
-        } catch (e) { URL.revokeObjectURL(url); reject(e); }
+        if (done) return;
+        done = true; clearTimeout(timer); resolve(img);
       };
-      img.onerror = function () { URL.revokeObjectURL(url); reject(new Error('이미지를 읽을 수 없어요')); };
-      img.src = url;
+      img.onerror = function () {
+        if (done) return;
+        done = true; clearTimeout(timer); reject(new Error('이미지를 읽을 수 없어요'));
+      };
+      img.src = src;
     });
   }
 
-  async function geminiScan(file) {
+  function readFileDataUrl(file, ms) {
+    return new Promise(function (resolve, reject) {
+      if (typeof FileReader === 'undefined') { reject(new Error('이미지를 읽을 수 없어요')); return; }
+      var fr = new FileReader();
+      var done = false;
+      var timer = setTimeout(function () {
+        if (done) return;
+        done = true;
+        try { fr.abort(); } catch (e) {}
+        reject(timeoutError('이미지를 읽는 데 ' + Math.round(ms / 1000) + '초 넘게 걸렸어요'));
+      }, ms);
+      fr.onload = function () {
+        if (done) return;
+        done = true; clearTimeout(timer); resolve(String(fr.result || ''));
+      };
+      fr.onerror = fr.onabort = function () {
+        if (done) return;
+        done = true; clearTimeout(timer); reject(new Error('이미지를 읽을 수 없어요'));
+      };
+      fr.readAsDataURL(file);
+    });
+  }
+
+  /* 안드로이드·삼성 인터넷에서 URL.createObjectURL 결과가 멈추거나 실패해도
+     ① 5초 안에 결과가 없으면 FileReader로 우회하고,
+     ② 그래도 축소를 못 하면 원본 data URL로 분석을 계속한다. */
+  async function shrinkImage(file) {
+    var url = '';
+    var dataUrl = '';
+    var img = null;
+    try { url = URL.createObjectURL(file); } catch (e) { url = ''; }
+    if (url) {
+      try { img = await loadImageBounded(url, TIMEOUTS.shrink); } catch (e) { img = null; }
+    }
+    if (!img) {
+      dataUrl = await readFileDataUrl(file, TIMEOUTS.shrink);
+      img = await loadImageBounded(dataUrl, TIMEOUTS.shrink);
+    }
+    try {
+      if (!img.width || !img.height) throw new Error('이미지를 읽을 수 없어요');
+      var max = SHRINK_MAX;
+      var ratio = Math.min(1, max / Math.max(img.width, img.height));
+      var w = Math.max(1, Math.round(img.width * ratio));
+      var h = Math.max(1, Math.round(img.height * ratio));
+      var c = document.createElement('canvas');
+      c.width = w; c.height = h;
+      var ctx = c.getContext('2d');
+      /* PNG 투명 배경을 검게 만들지 않도록 흰색으로 깔아 준다 */
+      ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, w, h);
+      ctx.drawImage(img, 0, 0, w, h);
+      return c.toDataURL('image/jpeg', SHRINK_QUALITY);
+    } catch (e) {
+      if (dataUrl) return dataUrl;
+      throw new Error('이미지를 줄이지 못했어요. 다른 사진으로 다시 시도해 주세요.');
+    } finally {
+      if (url) { try { URL.revokeObjectURL(url); } catch (e) {} }
+    }
+  }
+
+  async function geminiScan(file, onStep) {
     var dataUrl = await shrinkImage(file);
     var mime = (dataUrl.match(/^data:(image\/[a-z]+);/) || [])[1] || 'image/jpeg';
     var base64 = dataUrl.split(',')[1];
@@ -599,7 +718,7 @@
       contents: [{ role: 'user', parts: [{ text: SCAN_PROMPT }, { inline_data: { mime_type: mime, data: base64 } }] }],
       generationConfig: { temperature: 0.15, responseMimeType: 'application/json', responseSchema: SCAN_SCHEMA }
     };
-    var r = await callGemini(state.apiKey, body);
+    var r = await callGemini(state.apiKey, body, onStep);
     var text = r.text;
     var json;
     try { json = JSON.parse(text); } catch (e) { throw new Error('AI 응답을 읽지 못했어요. 다시 시도해 주세요.'); }
@@ -649,12 +768,19 @@
     runGeminiScan();
   }
 
+  function setScanButton(btn, text) {
+    btn.innerHTML = '<span class="spin"></span> ' + esc(text);
+  }
+
   async function runGeminiScan() {
     var btn = $('#analyzeBtn');
     btn.disabled = true;
-    btn.innerHTML = '<span class="spin"></span> AI가 성분표를 읽는 중…';
+    setScanButton(btn, 'AI 분석 준비 중…');
     try {
-      var r = await geminiScan(state.file);
+      var r = await geminiScan(state.file, function (i, total, model, phase) {
+        setScanButton(btn, (phase === 'retry' || i > 0 ? '다른 모델로 전환 중 ' : 'AI 분석 중 ') +
+          '(' + (i + 1) + '/' + total + ')…');
+      });
       afterAnalysis(r);
       toast('분석 완료! ' + r.score + '점 · ' + r.grade.grade + '등급');
     } catch (e) {
@@ -1379,7 +1505,9 @@
         },
         required: ['days']
       };
-      var call = await callGemini(state.apiKey, { contents: [{ role: 'user', parts: [{ text: prompt }] }], generationConfig: { temperature: 0.6, responseMimeType: 'application/json', responseSchema: schema } });
+      var call = await callGemini(state.apiKey, { contents: [{ role: 'user', parts: [{ text: prompt }] }], generationConfig: { temperature: 0.6, responseMimeType: 'application/json', responseSchema: schema } }, function (i, total) {
+        btn.textContent = 'AI가 짜는 중 (' + (i + 1) + '/' + total + ')…';
+      });
       var text = call.text;
       var json = JSON.parse(text);
       var out = (json.candidates && json.candidates[0] && json.candidates[0].content && json.candidates[0].content.parts || []).map(function (p) { return p.text || ''; }).join('');
@@ -1512,7 +1640,7 @@
         await discoverModels(v, true);
         var models = await modelCandidates(v);
         var model = models[0];
-        var res = await fetch(GEMINI_BASE + '/models/' + encodeURIComponent(model) + '?key=' + encodeURIComponent(v));
+        var res = await fetchTimeout(GEMINI_BASE + '/models/' + encodeURIComponent(model) + '?key=' + encodeURIComponent(v), { method: 'GET' }, TIMEOUTS.request);
         if (res.ok) { st.textContent = '연결 성공! ' + model + ' 사용 가능 (사진 분석 준비 완료)'; st.classList.add('ok'); }
         else { var tx = await res.text(); st.textContent = apiError(res, tx); st.classList.add('err'); }
       } catch (e) {
@@ -1637,6 +1765,7 @@
     runPlan: runPlan, getWeek: function () { return state.week; },
     modelCandidates: modelCandidates, activeModel: activeModel,
     shrinkImage: shrinkImage, shrink: { max: SHRINK_MAX, quality: SHRINK_QUALITY },
+    timeouts: TIMEOUTS, maxTry: MODEL_MAX_TRY,
     config: { ENABLE_COUPANG_PARTNERS: ENABLE_COUPANG_PARTNERS, PARTNER_LINKS: PARTNER_LINKS },
     version: APP.version
   };

@@ -1,7 +1,10 @@
 /* 클린잇 CleanEat — Service Worker
-   앱 셸은 캐시 우선, 페이지 이동은 네트워크 우선(오프라인 시 캐시).
-   Gemini API 등 외부 POST 요청은 건드리지 않습니다. */
-var CACHE = 'cleaneat-v1.1.2';
+   v1.1.3: HTML·JS·CSS 는 항상 네트워크 우선(실패·타임아웃 시 캐시)으로 받아온다.
+   → 예전 캐시 우선 방식에서는 앱을 새로 올려도 폰 브라우저가 옛 app.js 를
+     계속 쓰면서 수정이 반영되지 않았다(대표님 제보 2026-12-05).
+   Gemini API 등 외부 요청은 건드리지 않습니다. */
+var CACHE = 'cleaneat-v1.1.3';
+var NET_TIMEOUT = 6000;   /* 네트워크가 멈춰 있을 때 캐시로 넘어가는 상한 */
 var SHELL = [
   './',
   'index.html',
@@ -28,33 +31,72 @@ self.addEventListener('activate', function (e) {
   }).then(function () { return self.clients.claim(); }));
 });
 
+/* 네트워크 요청에 상한을 둔다. 서버·통신이 멈춰도 화면이 하얗게 굳지 않도록. */
+function fetchNet(req, ms) {
+  if (typeof AbortController === 'undefined') return fetch(req);
+  return new Promise(function (resolve, reject) {
+    var ctrl = new AbortController();
+    var timer = setTimeout(function () {
+      try { ctrl.abort(); } catch (e) {}
+      reject(new Error('network timeout'));
+    }, ms);
+    fetch(req, { signal: ctrl.signal }).then(function (res) {
+      clearTimeout(timer); resolve(res);
+    }, function (err) {
+      clearTimeout(timer); reject(err);
+    });
+  });
+}
+
+/* 캐시 조회: 쿼리스트링(?v=1.1.3)이 달라도 같은 경로면 찾는다. */
+function matchCache(req) {
+  return caches.match(req).then(function (hit) {
+    if (hit) return hit;
+    var u = new URL(req.url);
+    return caches.match(u.origin + u.pathname);
+  });
+}
+
+function putCache(req, res) {
+  if (!res || res.status !== 200) return;
+  var copy = res.clone();
+  caches.open(CACHE).then(function (c) { c.put(req, copy); }).catch(function () {});
+}
+
+/* 코드·문서는 네트워크 우선 */
+function isAppCode(req, url) {
+  var d = req.destination;
+  if (d === 'document' || d === 'script' || d === 'style' || d === 'worker') return true;
+  return /\.(?:html|js|css|json|webmanifest)$/i.test(url.pathname);
+}
+
 self.addEventListener('fetch', function (e) {
   var req = e.request;
   if (req.method !== 'GET') return;
   var url = new URL(req.url);
   if (url.origin !== location.origin) return;
 
-  if (req.mode === 'navigate') {
+  if (req.mode === 'navigate' || isAppCode(req, url)) {
     e.respondWith(
-      fetch(req).then(function (res) {
-        var copy = res.clone();
-        caches.open(CACHE).then(function (c) { c.put(req, copy); });
+      fetchNet(req, NET_TIMEOUT).then(function (res) {
+        putCache(req, res);
         return res;
       }).catch(function () {
-        return caches.match(req).then(function (hit) { return hit || caches.match('index.html'); });
+        return matchCache(req).then(function (hit) {
+          if (hit) return hit;
+          return req.mode === 'navigate' ? caches.match('index.html') : Response.error();
+        });
       })
     );
     return;
   }
 
+  /* 이미지·아이콘 등은 캐시 우선(빠른 표시), 없으면 받아서 저장 */
   e.respondWith(
-    caches.match(req).then(function (hit) {
+    matchCache(req).then(function (hit) {
       if (hit) return hit;
       return fetch(req).then(function (res) {
-        if (res && res.status === 200 && res.type === 'basic') {
-          var copy = res.clone();
-          caches.open(CACHE).then(function (c) { c.put(req, copy); });
-        }
+        if (res && res.status === 200 && res.type === 'basic') putCache(req, res);
         return res;
       });
     })
