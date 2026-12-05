@@ -87,6 +87,8 @@ python3 tests/ui-test.py                 # 모바일 390px + PC 1280px 렌더/�
 python3 tests/model-fallback-test.py     # Gemini 모델 자동 탐색·폴백 + 무료 1순위 대체식품
 python3 tests/rate-limit-fallback-test.py # 429/503 자동 폴백 + 이미지 1280px·0.82 축소
 python3 tests/v113-timeout-cache-test.py  # 응답 없는 모델 타임아웃·(n/4) 진행 표시·이미지 우회·서비스워커 네트워크 우선
+python3 tests/v114-model-mix-test.py     # v1.1.4 후보 4개 계열 조합(2.5-flash-lite·2.0-flash 포함)·429 폴백 (UI 전체)
+python3 tests/v114-model-mix-logic.py    # 같은 로직을 브라우저 없이 실행(Playwright 불가 환경용)
 ```
 결과 스크린샷은 `screenshots/`에 저장됩니다.
 
