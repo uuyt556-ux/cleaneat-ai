@@ -1,0 +1,24 @@
+{
+  "name": "클린잇 CleanEat — AI 성분·식단 스캐너",
+  "short_name": "클린잇",
+  "description": "성분표 사진 한 장으로 가족 기준 건강 점수, 첨가물 판독, 대체 식품과 맞춤 식단까지. 클린잇 CleanEat.",
+  "lang": "ko",
+  "dir": "ltr",
+  "start_url": "./",
+  "scope": "./",
+  "id": "./",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#f3f7f3",
+  "theme_color": "#0a4a33",
+  "categories": ["health", "food", "lifestyle", "medical"],
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "성분 스캔", "short_name": "스캔", "url": "./", "icons": [{ "src": "icon-192.png", "sizes": "192x192" }] },
+    { "name": "맞춤 식단", "short_name": "식단", "url": "./#planner", "icons": [{ "src": "icon-192.png", "sizes": "192x192" }] }
+  ]
+}

@@ -1,0 +1,576 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="light only" />
+<meta name="theme-color" content="#0a4a33" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="default" />
+<meta name="apple-mobile-web-app-title" content="클린잇" />
+<meta name="description" content="성분표 사진 한 장으로 우리 가족 기준 건강 점수, 첨가물 판독, 대체 식품과 맞춤 식단까지. 클린잇 CleanEat AI 성분·식단 스캐너." />
+<title>클린잇 CleanEat — AI 성분·식단 스캐너</title>
+<link rel="manifest" href="manifest.json" />
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png" />
+<link rel="apple-touch-icon" href="icon-180.png" />
+<meta property="og:type" content="website" />
+<meta property="og:title" content="클린잇 CleanEat — AI 성분·식단 스캐너" />
+<meta property="og:description" content="성분표 사진 한 장으로 건강 점수·첨가물 판독·대체 식품·맞춤 식단까지." />
+<meta property="og:image" content="icon-512.png" />
+<meta name="twitter:card" content="summary_large_image" />
+<link rel="stylesheet" href="styles.css" />
+<script>
+  window.__appErrors = [];
+  window.addEventListener('error', function (e) { window.__appErrors.push(String((e && e.message) || e)); });
+  window.addEventListener('unhandledrejection', function (e) {
+    window.__appErrors.push('promise: ' + String((e && e.reason && e.reason.message) || (e && e.reason) || e));
+  });
+</script>
+</head>
+<body>
+<a class="skip" href="#main">본문으로 건너뛰기</a>
+
+<header class="top">
+  <div class="top-inner">
+    <div class="logo" aria-hidden="true">
+      <svg viewBox="0 0 48 48" width="34" height="34">
+        <defs>
+          <linearGradient id="lg" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stop-color="#2fd18c" /><stop offset="1" stop-color="#0b7d4f" />
+          </linearGradient>
+        </defs>
+        <rect x="2" y="2" width="44" height="44" rx="13" fill="url(#lg)" />
+        <path d="M15 16h3.4M15 16v3.4M33 16h-3.4M33 16v3.4" stroke="#bff7dc" stroke-width="2.1" stroke-linecap="round" fill="none" />
+        <path d="M24 35c-1.2-7.6 3.2-13.9 9.4-15.9 1 8.5-2.4 14-9.4 15.9z" fill="#ffffff" />
+        <path d="M24 35c-4.2-3.2-6.7-7.2-6.6-12.2 2.9.3 5.6 2 6.6 5.2" fill="none" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+      </svg>
+    </div>
+    <div class="brand">
+      <h1>클린잇 <span>CLEANEAT</span></h1>
+      <p>우리 가족 기준 성분 스캔</p>
+    </div>
+    <div class="top-actions">
+      <button class="pass-pill" id="passPill" type="button" title="이용권 상태">무료 · 오늘 3회</button>
+      <button class="icon-btn" id="topSettings" type="button" aria-label="설정 열기">⚙</button>
+    </div>
+  </div>
+</header>
+
+<main id="main" class="shell">
+
+  <!-- ═══════════════════ 1. 스캔 홈 ═══════════════════ -->
+  <section class="view" id="view-scan">
+    <div class="hero">
+      <div class="hero-copy">
+        <span class="eyebrow">🥗 AI 성분 · 식단 스캐너</span>
+        <h2>사진 한 장으로<br /><em>성분·첨가물</em>까지 읽어요</h2>
+        <p>원재료명과 영양성분표를 찍으면 우리 가족 기준으로 건강 점수와 더 나은 선택을 알려 드려요.</p>
+        <div class="hero-chips"><span>건강 점수</span><span>맞춤 경고</span><span>대체 식품</span><span>맞춤 식단</span></div>
+      </div>
+      <div class="hero-art" aria-hidden="true">
+        <div class="plate">
+          <span class="plate-leaf">🌿</span>
+          <div class="scan-line"></div>
+          <span class="dot d1"></span><span class="dot d2"></span><span class="dot d3"></span>
+        </div>
+        <span class="hero-badge">A<small>등급</small></span>
+      </div>
+    </div>
+
+    <div class="scan-grid">
+      <section class="card area-profile" id="profileCard">
+        <div class="card-h"><span class="step">👨‍👩‍👧</span><div><h3>누구 기준으로 볼까요?</h3><p>같은 제품도 가족마다 기준이 달라요</p></div></div>
+        <div class="card-b">
+          <div class="profiles" id="profilePicker" role="radiogroup" aria-label="가족 프로필"></div>
+        </div>
+      </section>
+
+      <section class="card area-upload" id="uploadCard">
+        <div class="card-h"><span class="step">1</span><div><h3>사진 올리기</h3><p>원재료명·영양성분표가 잘 보이게 찍어 주세요</p></div></div>
+        <div class="card-b">
+          <div class="drop" id="dropZone" tabindex="0" role="button" aria-label="성분표 사진 선택">
+            <div class="drop-ic">📷</div>
+            <b>성분표 · 식단 사진</b>
+            <span>JPG · PNG · WEBP · 10MB 이하</span>
+            <div class="drop-btns">
+              <button class="btn" id="pickGallery" type="button">사진 선택</button>
+              <button class="btn soft" id="pickCamera" type="button">카메라 촬영</button>
+            </div>
+          </div>
+          <div class="preview hidden" id="previewBox">
+            <img id="previewImg" alt="업로드한 사진 미리보기" />
+            <div class="preview-meta">
+              <b id="previewName">사진</b>
+              <span id="previewSize"></span>
+            </div>
+            <button class="btn soft tiny" id="clearPhoto" type="button">다른 사진</button>
+          </div>
+          <input type="file" id="fileGallery" accept="image/*" class="sr-only" />
+          <input type="file" id="fileCamera" accept="image/*" capture="environment" class="sr-only" />
+          <button class="btn block analyze" id="analyzeBtn" type="button" disabled>성분 분석하기</button>
+          <p class="fine" id="engineNote">Gemini API 키가 없어도 아래 샘플 4종으로 바로 체험할 수 있어요.</p>
+        </div>
+      </section>
+
+      <section class="card area-samples" id="samplesCard">
+        <div class="card-h"><span class="step">2</span><div><h3>바로 눌러서 체험</h3><p>실제 제품 성분표로 만든 실전 샘플</p></div></div>
+        <div class="card-b">
+          <div class="samples" id="sampleList"></div>
+          <button class="btn soft block tiny view-all" id="gotoCategory" type="button">카테고리별 전체 보기</button>
+        </div>
+      </section>
+
+      <aside class="card area-key" id="keyCard">
+        <div class="card-h"><span class="step">🔑</span><div><h3>AI 엔진 연결 <em class="opt">선택</em></h3><p>내 Gemini API 키로 사진을 실제로 읽어요</p></div></div>
+        <div class="card-b">
+          <div class="field">
+            <label for="apiKeyInput">Gemini API 키</label>
+            <div class="input-wrap">
+              <input type="password" id="apiKeyInput" placeholder="AIza..." autocomplete="off" spellcheck="false" />
+              <button class="eye" id="eyeKey" type="button" aria-label="키 보기">👁</button>
+            </div>
+            <p class="hint">키는 이 기기 브라우저(localStorage)에만 저장되고, 사진은 Google Gemini API로만 전송돼요. <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">키 발급</a></p>
+          </div>
+          <div class="set-actions">
+            <button class="btn tiny" id="saveKey" type="button">저장</button>
+            <button class="btn soft tiny" id="testKey" type="button">연결 확인</button>
+            <button class="btn soft tiny hidden" id="delKey" type="button">삭제</button>
+          </div>
+          <p class="set-state" id="keyState">아직 키가 없어요. 샘플 모드로 동작합니다.</p>
+        </div>
+      </aside>
+
+      <aside class="card area-steps" id="stepsCard">
+        <div class="card-h"><span class="step">💡</span><div><h3>이렇게 읽어요</h3><p>찍는 요령 세 가지</p></div></div>
+        <div class="card-b">
+          <ol class="steps">
+            <li><b>영양성분표</b>가 화면에 꽉 차게</li>
+            <li><b>원재료명</b>은 흔들리지 않게</li>
+            <li>빛 반사 없이 <b>정면</b>에서</li>
+          </ol>
+          <p class="fine">사진은 분석에만 쓰고 서버에 저장하지 않아요. 키를 등록하지 않으면 사진은 외부로 나가지 않습니다.</p>
+        </div>
+      </aside>
+    </div>
+
+    <section class="pass-promo">
+      <span class="eyebrow" style="background:rgba(255,255,255,.1);border-color:rgba(255,255,255,.2);color:#d9ffec">CLEANEAT PASS</span>
+      <h3>성분 상세부터 7일 식단까지 한 번에</h3>
+      <p>첨가물 판독 · 대체 식품 · 무제한 스캔 · 보관함 · 주간 식단표와 장보기 리스트</p>
+      <ul><li>월 6,900원</li><li>연 59,000원</li><li>평생 89,000원</li></ul>
+      <button class="btn block" id="promoBuy" type="button">패스 혜택 보기</button>
+    </section>
+
+    <footer class="foot">
+      <b>클린잇 <span>CLEANEAT</span></b>
+      <p>운영 원철프로그램연구소 · 문의 <a href="mailto:uuyt556@gmail.com">uuyt556@gmail.com</a></p>
+      <p><a href="privacy.html">개인정보처리방침</a></p>
+      <p class="disclosure js-disclosure">이 포스팅은 쿠팡 파트너스 활동의 일환으로, 이에 따른 일정액의 수수료를 제공받습니다.</p>
+    </footer>
+  </section>
+
+  <!-- ═══════════════════ 2. 제품 카테고리 ═══════════════════ -->
+  <section class="view" id="view-category" hidden>
+    <div class="page-h">
+      <div><h2>제품 카테고리</h2><p>카테고리별 샘플과 읽는 법을 확인하세요</p></div>
+      <span class="src-badge" id="catCount">4종</span>
+    </div>
+    <div class="cat-chips" id="catChips" role="group" aria-label="카테고리 필터"></div>
+    <div class="cat-guide" id="catGuide">
+      <span class="g-em">🧭</span>
+      <div><b>전체 카테고리</b>자주 먹는 제품군부터 골라 체험해 보세요. 같은 성분표도 카테고리마다 걸리는 지점이 달라요.</div>
+    </div>
+    <div class="cat-grid" id="catGrid"></div>
+
+    <section class="card card-tip">
+      <div class="card-h"><span class="step">📌</span><div><h3>카테고리별 체크포인트</h3><p>제품을 고를 때 먼저 볼 숫자</p></div></div>
+      <div class="card-b">
+        <div class="cat-tips">
+          <div><b>🍜 면·간편식</b><span>나트륨 1,200mg 이하 · 국물은 절반</span></div>
+          <div><b>🧃 음료·유제품</b><span>1병 당류 15g 이하 · 무가당 우선</span></div>
+          <div><b>🍫 간식·과자</b><span>한 봉지 당류 10g 이하 · 포화지방 4g 이하</span></div>
+          <div><b>🍱 도시락·외식</b><span>한 끼 나트륨 800mg 이하 · 소스 따로</span></div>
+        </div>
+        <p class="fine">표시값은 1회 제공량 기준이에요. 한 봉지·한 병을 다 먹으면 표시보다 2~3배가 될 수 있으니 총량을 확인하세요.</p>
+      </div>
+    </section>
+  </section>
+
+  <!-- ═══════════════════ 3. 맞춤 식단 플래너 ═══════════════════ -->
+  <section class="view" id="view-planner" hidden>
+    <div class="page-h">
+      <div><h2>맞춤 식단 플래너</h2><p>체형과 목표로 하루 칼로리·식단을 계산해요</p></div>
+      <span class="src-badge" id="planBadge">Day 1 무료</span>
+    </div>
+
+    <div class="planner-grid">
+      <section class="card" id="planFormCard">
+        <div class="card-h"><span class="step">📝</span><div><h3>내 몸 정보</h3><p>정확할수록 식단이 정교해져요</p></div></div>
+        <div class="card-b">
+          <div class="seg" id="genderSeg" role="radiogroup" aria-label="성별">
+            <button class="seg-btn" data-gender="female" type="button" aria-checked="false">👩 여성</button>
+            <button class="seg-btn" data-gender="male" type="button" aria-checked="true">👨 남성</button>
+          </div>
+          <div class="num-grid">
+            <label class="num-field"><span>나이</span><input type="number" id="pAge" min="14" max="90" value="42" inputmode="numeric" /><i>세</i></label>
+            <label class="num-field"><span>키</span><input type="number" id="pHeight" min="120" max="220" value="178" inputmode="numeric" /><i>cm</i></label>
+            <label class="num-field"><span>현재 체중</span><input type="number" id="pWeight" min="30" max="200" step="0.1" value="78" inputmode="decimal" /><i>kg</i></label>
+            <label class="num-field"><span>목표 체중</span><input type="number" id="pGoalWeight" min="30" max="200" step="0.1" value="72" inputmode="decimal" /><i>kg</i></label>
+          </div>
+
+          <span class="label">체형</span>
+          <div class="choose-grid" id="bodySeg" role="radiogroup" aria-label="체형">
+            <button class="choose" data-body="slim" type="button" aria-checked="false"><b>🪶 마른 체형</b><span>체지방 적고 마름</span></button>
+            <button class="choose" data-body="standard" type="button" aria-checked="true"><b>🙂 표준 체형</b><span>평균적인 몸</span></button>
+            <button class="choose" data-body="belly" type="button" aria-checked="false"><b>🧍 복부·하체</b><span>배·하체에 지방</span></button>
+            <button class="choose" data-body="muscular" type="button" aria-checked="false"><b>💪 근육·탄탄</b><span>근육량 많은 편</span></button>
+          </div>
+
+          <span class="label">목표</span>
+          <div class="seg three" id="goalSeg" role="radiogroup" aria-label="목표">
+            <button class="seg-btn" data-goal="cut" type="button" aria-checked="true">🔥 감량</button>
+            <button class="seg-btn" data-goal="keep" type="button" aria-checked="false">⚖️ 유지</button>
+            <button class="seg-btn" data-goal="bulk" type="button" aria-checked="false">💪 벌크업</button>
+          </div>
+
+          <div class="field" style="margin-top:12px">
+            <label for="pActivity">활동량</label>
+            <select id="pActivity">
+              <option value="low">거의 앉아서 지내요</option>
+              <option value="light">가벼운 활동 (주 1~2회)</option>
+              <option value="normal" selected>보통 (주 3~4회 운동)</option>
+              <option value="high">많음 (주 5~6회 운동)</option>
+              <option value="very">매우 많음 (매일·운동선수)</option>
+            </select>
+          </div>
+          <button class="btn block" id="calcPlan" type="button" style="margin-top:14px">내 식단 계산하기</button>
+          <p class="fine">Mifflin-St Jeor 공식 기반. 질환이 있으면 의료진과 상담하세요.</p>
+        </div>
+      </section>
+
+      <aside class="card" id="planSummaryCard">
+        <div class="card-h"><span class="step">📊</span><div><h3>하루 목표</h3><p>기초대사량과 권장 칼로리</p></div></div>
+        <div class="card-b" id="planSummary">
+          <div class="summary-empty">몸 정보를 입력하고 <b>계산하기</b>를 누르면 목표 칼로리와 영양 비율이 나와요.</div>
+        </div>
+      </aside>
+    </div>
+
+    <section class="card plan-day-card" id="planDayCard">
+      <div class="card-h"><span class="step">🍽️</span><div><h3>오늘의 식단 (Day 1) <em class="opt">무료</em></h3><p id="planDaySub">아침 · 점심 · 저녁 · 간식</p></div></div>
+      <div class="card-b"><div id="planDay" class="meal-wrap"></div></div>
+    </section>
+
+    <div class="locked-wrap locked" id="weekWrap">
+      <div class="locked-content">
+        <section class="card">
+          <div class="card-h"><span class="step">📅</span><div><h3>7일 주간 식단표</h3><p>같은 목표로 일주일을 돌아가며</p></div></div>
+          <div class="card-b"><div class="week-table" id="weekTable"></div><p class="fine" id="weekNote"></p></div>
+        </section>
+        <section class="card">
+          <div class="card-h"><span class="step">🛒</span><div><h3>장보기 체크리스트</h3><p>7일 식단에 필요한 재료</p></div></div>
+          <div class="card-b">
+            <div class="shop-list" id="shoppingList"></div>
+            <p class="disclosure js-disclosure" id="shopDisclosure">이 포스팅은 쿠팡 파트너스 활동의 일환으로, 이에 따른 일정액의 수수료를 제공받습니다.</p>
+          </div>
+        </section>
+      </div>
+      <div class="lock-overlay">
+        <div class="lock-card">
+          <div class="lock-ic">🔒</div>
+          <h3>7일 식단 + 장보기 열기</h3>
+          <ul>
+            <li>7일 주간 <b>식단표</b> (칼로리·단백질)</li>
+            <li>재료별 <b>장보기 체크리스트</b></li>
+            <li>AI 맞춤 식단 <b>다시 짜기</b></li>
+          </ul>
+          <button class="btn block js-unlock" type="button">패스로 열기</button>
+          <p class="fine">월 6,900원 · 이용권 코드로 바로 해제</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="ai-plan-row">
+      <div>
+        <b>AI에게 다시 짜 달라고 해볼까요?</b>
+        <p>Gemini 키가 있으면 체형·목표에 맞춰 7일 식단을 새로 만들어요.</p>
+      </div>
+      <button class="btn soft" id="aiPlanBtn" type="button">AI 식단 생성</button>
+    </div>
+  </section>
+
+  <!-- ═══════════════════ 4. 스캔 결과 ═══════════════════ -->
+  <section class="view" id="view-result" hidden>
+    <div class="result-top">
+      <button class="back" id="backToScan" type="button">← 다시 스캔</button>
+      <span class="src-badge" id="resultSource">샘플 체험</span>
+    </div>
+
+    <div class="product-card">
+      <div class="prod-emoji" id="prodEmoji">🍜</div>
+      <div class="prod-meta"><h2 id="prodName">제품명</h2><p id="prodSub">1회 제공량</p></div>
+      <span class="profile-chip" id="resultProfile">일반 성인</span>
+    </div>
+
+    <div class="banner hidden" id="simBanner">
+      <b>데모 화면이에요</b>
+      <span>실제 사진을 분석한 결과가 아니라, 샘플 데이터로 화면을 체험 중입니다.</span>
+    </div>
+    <div class="banner amber hidden" id="aiBanner">
+      <b>AI가 사진에서 읽은 값이에요</b>
+      <span>포장 상태·각도에 따라 실제 표시와 다를 수 있어요. 중요한 판단은 포장지 원문을 확인해 주세요.</span>
+    </div>
+
+    <div class="report-tabs" role="tablist" aria-label="상세 분석 리포트">
+      <button class="rtab" role="tab" data-rtab="balance" aria-selected="true" type="button">📊 영양 밸런스</button>
+      <button class="rtab" role="tab" data-rtab="ingredients" aria-selected="false" type="button">🔍 첨가물 판독 <span class="lock-dot js-lockdot">🔒</span></button>
+      <button class="rtab" role="tab" data-rtab="alternatives" aria-selected="false" type="button">🥗 대체 식품 <span class="lock-dot js-lockdot">🔒</span></button>
+    </div>
+
+    <!-- 영양 밸런스 -->
+    <div class="rpanel" id="panel-balance" role="tabpanel">
+      <article class="score-card" id="scoreCard">
+        <div class="gauge-row">
+          <div class="gauge" id="scoreRing">
+            <svg viewBox="0 0 160 160" aria-hidden="true">
+              <defs>
+                <linearGradient id="gaugeGrad" x1="0" y1="0" x2="1" y2="1">
+                  <stop id="gaugeG1" offset="0" stop-color="#2fd18c" />
+                  <stop id="gaugeG2" offset="1" stop-color="#0f9d63" />
+                </linearGradient>
+              </defs>
+              <circle class="gauge-track" cx="80" cy="80" r="68" />
+              <circle class="gauge-fill" id="gaugeFill" cx="80" cy="80" r="68" stroke="url(#gaugeGrad)" stroke-dasharray="427.26" stroke-dashoffset="427.26" />
+            </svg>
+            <div class="gauge-center"><b id="scoreNum">0</b><span>/ 100</span><em id="gradeMini">A</em></div>
+          </div>
+          <div class="score-side">
+            <div class="grade" id="gradeBadge"><b>A</b><span>아주 좋아요</span></div>
+            <p class="summary" id="summaryLine"></p>
+            <div class="score-meta" id="scoreMeta"></div>
+          </div>
+        </div>
+        <div class="balance-head"><b>영양 밸런스</b><span>내 기준 대비 비율</span></div>
+        <div class="bars" id="bars"></div>
+        <p class="bars-note" id="barsNote"></p>
+      </article>
+
+      <div class="result-grid">
+        <section class="card">
+          <div class="card-h"><span class="step">✅</span><div><h3>좋은 점</h3><p>무조건 나쁜 식품은 아니에요</p></div></div>
+          <div class="card-b"><ul class="positives" id="positives"></ul></div>
+        </section>
+        <aside class="result-side">
+          <section class="card">
+            <div class="card-h"><span class="step">🗂️</span><div><h3>스캔 보관함</h3><p id="histPromo">내 스캔 기록이 쌓여요</p></div></div>
+            <div class="card-b"><button class="btn soft block" id="gotoHistory" type="button">보관함 열기</button></div>
+          </section>
+        </aside>
+      </div>
+      <p class="disclaimer">이 결과는 영양 정보를 이해하기 쉽게 풀어 주는 참고 자료예요. 질환이 있거나 약을 복용 중이면 의료진·영양사와 상담해 주세요.</p>
+    </div>
+
+    <!-- 첨가물·원재료 -->
+    <div class="rpanel" id="panel-ingredients" role="tabpanel" hidden>
+      <section class="card">
+        <div class="card-h"><span class="step">🔍</span><div><h3>원재료명 판독</h3><p>표시된 원재료를 그대로 옮겼어요</p></div></div>
+        <div class="card-b">
+          <div class="ingredients" id="ingredientsBox"><b>원재료명</b><span id="ingredientsText"></span></div>
+          <div class="alert-summary" id="alertSummary"></div>
+        </div>
+      </section>
+      <div class="locked-wrap" id="lockIngredients">
+        <div class="locked-content">
+          <section class="card">
+            <div class="card-h"><span class="step">⚠️</span><div><h3>맞춤 위험 성분</h3><p id="alertSub">내 프로필 기준으로 다시 골랐어요</p></div></div>
+            <div class="card-b"><div class="alert-list" id="alertList"></div></div>
+          </section>
+        </div>
+        <div class="lock-overlay">
+          <div class="lock-card">
+            <div class="lock-ic">🔒</div>
+            <h3>맞춤 경고를 열어 볼까요?</h3>
+            <ul>
+              <li>내 프로필에 맞는 <b>위험 성분·첨가물</b> 경고</li>
+              <li>원료별 <b>왜 주의해야 하는지</b> 설명</li>
+              <li>내 기준 대비 <b>섭취 비율</b> 표시</li>
+            </ul>
+            <button class="btn block js-unlock" type="button">패스로 열기</button>
+            <p class="fine">월 6,900원 · 이용권 코드로 바로 해제</p>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 대체 식품 -->
+    <div class="rpanel" id="panel-alternatives" role="tabpanel" hidden>
+      <div class="locked-wrap" id="lockAlternatives">
+        <div class="locked-content">
+          <section class="card">
+            <div class="card-h"><span class="step">🥗</span><div><h3>더 건강한 대체 식품</h3><p>같은 상황에서 바꿔 볼 수 있는 선택</p></div></div>
+            <div class="card-b">
+              <div class="alt-list" id="altList"></div>
+              <p class="disclosure js-disclosure" id="altDisclosure">이 포스팅은 쿠팡 파트너스 활동의 일환으로, 이에 따른 일정액의 수수료를 제공받습니다.</p>
+            </div>
+          </section>
+        </div>
+        <div class="lock-overlay">
+          <div class="lock-card">
+            <div class="lock-ic">🔒</div>
+            <h3>대체 식품 추천 열기</h3>
+            <ul>
+              <li>같은 상황에서 <b>더 나은 선택 3가지</b></li>
+              <li>칼로리·나트륨 <b>비교 수치</b></li>
+              <li>장보기까지 이어지는 <b>구매 링크</b></li>
+            </ul>
+            <button class="btn block js-unlock" type="button">패스로 열기</button>
+            <p class="fine">월 6,900원 · 이용권 코드로 바로 해제</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ═══════════════════ 5. 보관함 ═══════════════════ -->
+  <section class="view" id="view-history" hidden>
+    <div class="page-h">
+      <div><h2>스캔 보관함</h2><p id="historySub">내가 본 식품 기록</p></div>
+      <button class="btn soft tiny" id="clearHistory" type="button">전체 삭제</button>
+    </div>
+    <div class="card lock-note hidden" id="historyLocked">
+      <div class="lock-ic small">🔒</div>
+      <div><b>보관함은 패스 회원 전용이에요</b><p id="historyLockedText">지금까지 0건이 저장돼 있어요. 패스로 열면 바로 볼 수 있어요.</p></div>
+      <button class="btn tiny js-unlock" type="button">열기</button>
+    </div>
+    <div class="hist-list" id="historyList"></div>
+    <div class="empty hidden" id="historyEmpty">
+      <div class="empty-ic">🗂️</div>
+      <b>아직 스캔한 식품이 없어요</b>
+      <p>성분표를 찍거나 샘플을 눌러 첫 기록을 남겨 보세요.</p>
+      <button class="btn" id="emptyScan" type="button">스캔하러 가기</button>
+    </div>
+  </section>
+
+  <!-- ═══════════════════ 6. 설정 ═══════════════════ -->
+  <section class="view" id="view-settings" hidden>
+    <div class="page-h"><div><h2>설정</h2><p>내 기준과 연결을 관리해요</p></div></div>
+
+    <section class="card">
+      <div class="card-h"><span class="step">🎟️</span><div><h3>내 이용권</h3><p id="passDesc">무료 회원</p></div></div>
+      <div class="card-b">
+        <div class="pass-box" id="passBox"></div>
+        <button class="btn block" id="settingsUnlock" type="button">패스 · 이용권 등록</button>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-h"><span class="step">🔑</span><div><h3>Gemini API 키</h3><p id="settingsKeyState">연결 안 됨 · 샘플 모드</p></div></div>
+      <div class="card-b">
+        <p class="fine">키는 이 기기에만 저장돼요. 등록·변경은 스캔 화면의 <b>AI 엔진 연결</b> 카드에서 할 수 있어요.</p>
+        <button class="btn soft block" id="gotoKey" type="button">키 등록하러 가기</button>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-h"><span class="step">👨‍👩‍👧</span><div><h3>기본 프로필</h3><p>앱을 열 때 기본으로 볼 기준</p></div></div>
+      <div class="card-b"><div class="profiles compact" id="profilePicker2" role="radiogroup" aria-label="기본 프로필"></div></div>
+    </section>
+
+    <section class="card">
+      <div class="card-h"><span class="step">🛍️</span><div><h3>제휴 링크</h3><p>쿠팡 파트너스 구매 링크</p></div></div>
+      <div class="card-b">
+        <label class="switch-row">
+          <span><b>쿠팡 최저가 버튼 표시</b><small>대체 식품·장보기 목록에 구매 링크를 붙여요</small></span>
+          <input type="checkbox" id="coupangToggle" checked />
+        </label>
+        <p class="disclosure js-disclosure">이 포스팅은 쿠팡 파트너스 활동의 일환으로, 이에 따른 일정액의 수수료를 제공받습니다.</p>
+        <p class="fine">스토어 심사용 빌드에서는 코드 상단의 <code>ENABLE_COUPANG_PARTNERS</code> 값을 false로 바꾸면 모든 제휴 버튼이 숨겨져요.</p>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-h"><span class="step">🧹</span><div><h3>데이터 관리</h3><p>이 기기에 저장된 기록</p></div></div>
+      <div class="card-b">
+        <div class="data-row"><span>스캔 기록</span><b id="dataHistCount">0건</b><button class="btn soft tiny" id="clearHistory2" type="button">삭제</button></div>
+        <div class="data-row"><span>오늘 무료 스캔</span><b id="dataQuota">0 / 3</b></div>
+        <div class="data-row"><span>API 키</span><b id="dataKey">없음</b><button class="btn soft tiny" id="clearKey" type="button">삭제</button></div>
+        <div class="data-row"><span>식단 프로필</span><b id="dataPlan">저장됨</b><button class="btn soft tiny" id="clearPlan" type="button">초기화</button></div>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-h"><span class="step">ℹ️</span><div><h3>앱 정보</h3><p>클린잇 CleanEat</p></div></div>
+      <div class="card-b">
+        <div class="data-row"><span>버전</span><b id="appVersion">1.1.0</b></div>
+        <div class="data-row"><span>운영</span><b>원철프로그램연구소</b></div>
+        <div class="data-row"><span>문의</span><b><a href="mailto:uuyt556@gmail.com">uuyt556@gmail.com</a></b></div>
+        <div class="data-row"><span>약관</span><b><a href="privacy.html">개인정보처리방침</a></b></div>
+        <p class="fine">건강 정보는 참고용이며 의학적 진단이 아니에요.</p>
+      </div>
+    </section>
+
+    <footer class="foot">
+      <b>클린잇 <span>CLEANEAT</span></b>
+      <p>© 2026 원철프로그램연구소</p>
+      <p class="disclosure js-disclosure">이 포스팅은 쿠팡 파트너스 활동의 일환으로, 이에 따른 일정액의 수수료를 제공받습니다.</p>
+    </footer>
+  </section>
+</main>
+
+<nav class="tabbar" id="tabbar" aria-label="주요 화면">
+  <button class="tab active" data-view="scan" type="button"><span class="t-ic">📷</span><span>스캔</span></button>
+  <button class="tab" data-view="category" type="button"><span class="t-ic">🍱</span><span>제품</span></button>
+  <button class="tab" data-view="planner" type="button"><span class="t-ic">🍽️</span><span>식단</span></button>
+  <button class="tab" data-view="history" type="button"><span class="t-ic">🗂️</span><span>보관함</span></button>
+  <button class="tab" data-view="settings" type="button"><span class="t-ic">⚙</span><span>설정</span></button>
+</nav>
+
+<div class="modal" id="payModal" hidden>
+  <div class="modal-backdrop" data-close></div>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="payTitle">
+    <button class="sheet-x" type="button" data-close aria-label="닫기">✕</button>
+    <header class="sheet-head">
+      <span class="eyebrow">CLEANEAT PASS</span>
+      <h2 id="payTitle">성분 상세 · 대체 추천 열기</h2>
+      <p id="payLead">한 번 열면 자동갱신 없이 계속 써요.</p>
+    </header>
+
+    <div class="plans" id="planList" role="radiogroup" aria-label="이용권 선택"></div>
+
+    <div class="pay-step">
+      <b class="pay-step-t">1. 계좌이체</b>
+      <div class="acct">
+        <div><span>카카오뱅크</span><strong id="acctNo">3333-06-3329778</strong><span>예금주 이원철</span></div>
+        <button class="btn soft tiny" id="copyAcct" type="button">복사</button>
+      </div>
+      <p class="fine">입금 후 <b>입금자명 + 앱에서 쓸 닉네임</b>을 <a href="mailto:uuyt556@gmail.com">uuyt556@gmail.com</a> 으로 보내 주시면 이용권 코드를 보내 드려요. (영업일 기준 1일 이내)</p>
+    </div>
+
+    <div class="pay-step">
+      <b class="pay-step-t">2. 이용권 코드 등록</b>
+      <div class="voucher-row">
+        <input type="text" id="voucherInput" placeholder="CE-M-XXXXX" maxlength="12" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="이용권 코드" />
+        <button class="btn" id="redeemBtn" type="button">등록</button>
+      </div>
+      <p class="fine" id="voucherMsg">코드를 등록하면 이 기기에서 바로 열려요.</p>
+    </div>
+
+    <p class="fine center">Google Play 앱에서는 인앱결제로 열 수 있게 준비 중이에요.</p>
+  </div>
+</div>
+
+<div class="modal" id="askModal" hidden>
+  <div class="modal-backdrop" data-close></div>
+  <div class="sheet sheet-sm" role="dialog" aria-modal="true" aria-labelledby="askTitle">
+    <button class="sheet-x" type="button" data-close aria-label="닫기">✕</button>
+    <header class="sheet-head"><h2 id="askTitle">알림</h2><p id="askBody"></p></header>
+    <div class="ask-actions" id="askActions"></div>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script src="engine.js" defer></script>
+<script src="app.js" defer></script>
+</body>
+</html>
