@@ -1,7 +1,7 @@
 /* 클린잇 CleanEat — Service Worker
    앱 셸은 캐시 우선, 페이지 이동은 네트워크 우선(오프라인 시 캐시).
    Gemini API 등 외부 POST 요청은 건드리지 않습니다. */
-var CACHE = 'cleaneat-v1.1.1';
+var CACHE = 'cleaneat-v1.1.2';
 var SHELL = [
   './',
   'index.html',

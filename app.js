@@ -6,7 +6,7 @@
   'use strict';
 
   var ENG = window.FSEngine;
-  var APP = { name: '클린잇', en: 'CleanEat', version: '1.1.1', contact: 'uuyt556@gmail.com' };
+  var APP = { name: '클린잇', en: 'CleanEat', version: '1.1.2', contact: 'uuyt556@gmail.com' };
 
   /* ── 제휴(쿠팡 파트너스) 설정 ─────────────────────────────
      스토어 심사용 빌드에서는 ENABLE_COUPANG_PARTNERS 를 false 로.
@@ -435,8 +435,18 @@
     return /no longer available|not found|not supported|does not exist|unsupported model|is not available|is not supported/i.test(msg || '');
   }
 
+  /* 이 모델이 지금 붐비거나 무료 할당량이 찬 상태(429·503).
+     무료 등급은 모델마다 분당·일일 한도가 따로 잡혀 있어서,
+     한 모델이 429라고 해서 다른 모델까지 막히는 것은 아니다.
+     → 예전에는 429에서 바로 포기해 "요청이 너무 많아요"만 떴지만,
+       이제는 다음 후보 모델로 넘어가 본다. */
+  function isModelBusy(status, msg) {
+    if (status === 429 || status === 503) return true;
+    return /RESOURCE_EXHAUSTED|rate.?limit|quota|too many requests|overloaded|temporarily unavailable|service unavailable/i.test(msg || '');
+  }
+
   async function tryModels(apiKey, body, models) {
-    var lastMsg = '';
+    var last = { kind: 'unavailable', status: 0, msg: '' };
     for (var i = 0; i < models.length; i++) {
       var model = models[i];
       var res, text;
@@ -454,23 +464,32 @@
         return { model: model, text: text };
       }
       var msg = geminiErrorText(text);
-      if (isModelUnavailable(res.status, msg) && i < models.length - 1) { lastMsg = msg; continue; }
-      if (isModelUnavailable(res.status, msg)) return { modelUnavailable: true, msg: msg, tried: models.slice(0, i + 1) };
+      if (isModelBusy(res.status, msg)) { last = { kind: 'busy', status: res.status, msg: msg, model: model }; continue; }
+      if (isModelUnavailable(res.status, msg)) { last = { kind: 'unavailable', status: res.status, msg: msg, model: model }; continue; }
       throw new Error(apiError(res, text));
     }
-    return { modelUnavailable: true, msg: lastMsg, tried: models };
+    return { failed: true, kind: last.kind, status: last.status, msg: last.msg, tried: models };
   }
 
   async function callGemini(apiKey, body) {
     var first = await modelCandidates(apiKey);
     var r = await tryModels(apiKey, body, first);
     if (r.model) return r;
-    /* 후보가 전부 막혔다면 목록을 강제로 새로 받아 새 모델까지 한 번 더 시도 */
-    await discoverModels(apiKey, true);
-    var fresh = (await modelCandidates(apiKey)).filter(function (id) { return first.indexOf(id) === -1; });
-    if (fresh.length) {
-      var r2 = await tryModels(apiKey, body, fresh);
-      if (r2.model) return r2;
+    /* 후보가 전부 막혔다면 목록을 강제로 새로 받아 새 모델까지 한 번 더 시도.
+       429·503은 이 프로젝트의 분당·일일 한도라 목록을 새로 받아도 달라지지 않으므로 건너뛴다. */
+    if (r.kind !== 'busy') {
+      await discoverModels(apiKey, true);
+      var fresh = (await modelCandidates(apiKey)).filter(function (id) { return first.indexOf(id) === -1; });
+      if (fresh.length) {
+        var r2 = await tryModels(apiKey, body, fresh);
+        if (r2.model) return r2;
+        if (r2.kind === 'busy') r = r2;
+      }
+    }
+    if (r.kind === 'busy') {
+      throw new Error(r.status === 503
+        ? 'Gemini 서버가 잠시 붐비고 있어요. 1분쯤 뒤에 다시 시도해 주세요.'
+        : '지금 Gemini 무료 요청 한도(분당·하루)에 걸렸어요. 1~2분 뒤 다시 시도해 주세요. 계속 그렇다면 Google AI Studio에서 이 키의 무료 한도를 확인해 주세요.');
     }
     throw new Error('지금 이 API 키로 쓸 수 있는 Gemini 모델을 찾지 못했어요. Google AI Studio에서 새 키를 만들어 등록해 주세요.');
   }
@@ -539,23 +558,32 @@
     return 'AI 분석에 실패했어요' + (msg ? ' (' + msg.slice(0, 140) + ')' : '') + '. 잠시 후 다시 시도해 주세요.';
   }
 
+  /* 사진을 Gemini에 보내기 전에 줄인다.
+     요즘 폰 사진은 2~5MB라 그대로 base64로 보내면 이미지 토큰이 크게 늘고
+     업로드도 느리며 무료 등급 한도(분당 토큰·요청)에 빨리 걸린다.
+     긴 변 1280px·JPEG 품질 0.82로 줄이면 보통 150KB 안팎이 되고,
+     영양성분표 글자는 충분히 읽힌다. */
+  var SHRINK_MAX = 1280;
+  var SHRINK_QUALITY = 0.82;
+
   function shrinkImage(file) {
     return new Promise(function (resolve, reject) {
       var url = URL.createObjectURL(file);
       var img = new Image();
       img.onload = function () {
         try {
-          var max = 1600;
+          var max = SHRINK_MAX;
           var ratio = Math.min(1, max / Math.max(img.width, img.height));
           var w = Math.max(1, Math.round(img.width * ratio));
           var h = Math.max(1, Math.round(img.height * ratio));
           var c = document.createElement('canvas');
           c.width = w; c.height = h;
           var ctx = c.getContext('2d');
+          /* PNG 투명 배경을 검게 만들지 않도록 흰색으로 깔아 준다 */
           ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, w, h);
           ctx.drawImage(img, 0, 0, w, h);
           URL.revokeObjectURL(url);
-          resolve(c.toDataURL('image/jpeg', 0.86));
+          resolve(c.toDataURL('image/jpeg', SHRINK_QUALITY));
         } catch (e) { URL.revokeObjectURL(url); reject(e); }
       };
       img.onerror = function () { URL.revokeObjectURL(url); reject(new Error('이미지를 읽을 수 없어요')); };
@@ -1608,6 +1636,7 @@
     openPaywall: openPaywall, parseVoucher: parseVoucher, activatePass: activatePass,
     runPlan: runPlan, getWeek: function () { return state.week; },
     modelCandidates: modelCandidates, activeModel: activeModel,
+    shrinkImage: shrinkImage, shrink: { max: SHRINK_MAX, quality: SHRINK_QUALITY },
     config: { ENABLE_COUPANG_PARTNERS: ENABLE_COUPANG_PARTNERS, PARTNER_LINKS: PARTNER_LINKS },
     version: APP.version
   };

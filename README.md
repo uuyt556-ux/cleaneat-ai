@@ -4,7 +4,7 @@
 
 - 라이브: `https://uuyt556-ux.github.io/cleaneat-ai/` (GitHub Pages, 2026-12-05 배포)
 - 운영: 원철프로그램연구소 · 문의 `uuyt556@gmail.com`
-- 버전: 1.1.1 (2026-12-05)
+- 버전: 1.1.2 (2026-12-05)
 
 ## 화면 구성 (카테고리)
 
@@ -36,6 +36,8 @@
 - Gemini — 사용자가 자기 API 키를 등록하면 사진을 실제로 분석 (`responseSchema` JSON).
   모델명은 고정하지 않고 `GET /v1beta/models`로 그 키가 쓸 수 있는 모델을 받아 최신 Flash부터 시도하며,
   모델이 종료·미지원(404/`no longer available`)이면 다음 모델로 자동 폴백합니다(세션 캐시 6시간).
+  무료 등급 할당량·서버 혼잡(**429/503**)도 다음 모델로 넘어가 재시도하고, 모든 후보가 429일 때만 한도 안내를 띄웁니다.
+  사진은 보내기 전에 **긴 변 1280px · JPEG 0.82**로 줄여(보통 150KB 안팎) 이미지 토큰·전송 시간을 아낍니다.
 - 키가 없으면 샘플·시뮬레이션 엔진으로 동작하며 외부 전송 없음
 - 모든 기록은 localStorage. 서버 없음
 - PWA: `manifest.json`, `sw.js`, 아이콘 192/512/maskable, 오프라인 셸 캐시
@@ -54,6 +56,7 @@ python3 -m http.server 8123
 ```bash
 python3 tests/ui-test.py                 # 모바일 390px + PC 1280px 렌더/동작/스크린샷
 python3 tests/model-fallback-test.py     # Gemini 모델 자동 탐색·폴백 + 무료 1순위 대체식품
+python3 tests/rate-limit-fallback-test.py # 429/503 자동 폴백 + 이미지 1280px·0.82 축소
 ```
 결과 스크린샷은 `screenshots/`에 저장됩니다.
 
